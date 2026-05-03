@@ -86,7 +86,7 @@ struct OPENCITY_API FAppearanceParams
     TObjectPtr<UStaticMesh> RightHandAccessoryMesh = nullptr;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenCity|Character")
-    FName HatSocket = TEXT("head");
+    FName HatSocket = TEXT("HatSocket");
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenCity|Character")
     FName LeftHandAccessorySocket = TEXT("hand_l");
@@ -94,11 +94,7 @@ struct OPENCITY_API FAppearanceParams
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenCity|Character")
     FName RightHandAccessorySocket = TEXT("hand_r");
 
-    // Data-driven hat style. Supported in code today: None, Cap, Helmet.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenCity|Character")
-    FName HatStyle = TEXT("None");
-
-    // Hat tint when HatStyle != None.
+    // Hat tint.
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenCity|Character")
     FLinearColor HatColor = FLinearColor::Black;
 

@@ -88,7 +88,6 @@ bool FSpawnCharacterApplyDataAddsCapabilityTags::RunTest(const FString &)
 
     UCharacterDataAsset *Data = NewObject<UCharacterDataAsset>(Character);
     Data->CharacterName = FText::FromString(TEXT("Officer Jones"));
-    Data->Appearance.HatStyle = TEXT("Cap");
     Data->Appearance.AccessoryStyle = TEXT("Badge");
     Data->Capabilities.Capabilities = {TAG_Capability_CanArrest.GetTag()};
 
@@ -688,7 +687,6 @@ bool FSpawnCharacterOfficerDataApplied::RunTest(const FString &)
 
     UCharacterDataAsset *Data = NewObject<UCharacterDataAsset>(W);
     Data->CharacterName = FText::FromString(TEXT("Officer"));
-    Data->Appearance.HatStyle = TEXT("Cap");
     Data->Appearance.AccessoryStyle = TEXT("Badge");
     Data->Capabilities.Capabilities = {TAG_Capability_CanArrest.GetTag()};
     Char->CharacterData = Data;
@@ -720,7 +718,6 @@ bool FSpawnCharacterFirefighterDataApplied::RunTest(const FString &)
     UCharacterDataAsset *Data = NewObject<UCharacterDataAsset>(W);
     Data->CharacterName = FText::FromString(TEXT("Firefighter"));
     Data->Appearance.ShirtColor = FLinearColor(0.9f, 0.1f, 0.1f, 1.f);
-    Data->Appearance.HatStyle = TEXT("Helmet");
     Data->Capabilities.Capabilities = {TAG_Capability_CanFightFire.GetTag(), TAG_Capability_CanRescue.GetTag()};
     Char->CharacterData = Data;
     Char->ApplyCharacterData();

@@ -29,12 +29,12 @@ namespace
     UCharacterDataAsset *MakeRoleData(UObject *Outer,
                                       const TCHAR *Name,
                                       const TArray<FGameplayTag> &Capabilities,
-                                      const FName HatStyle,
+                                      UStaticMesh *HatMesh,
                                       const FName AccessoryStyle)
     {
         UCharacterDataAsset *Data = NewObject<UCharacterDataAsset>(Outer);
         Data->CharacterName = FText::FromString(Name);
-        Data->Appearance.HatStyle = HatStyle;
+        Data->Appearance.HatMesh = HatMesh;
         Data->Appearance.AccessoryStyle = AccessoryStyle;
         Data->Capabilities.Capabilities = Capabilities;
         return Data;
@@ -57,7 +57,7 @@ namespace
         const FString CharacterName = !Data->CharacterName.IsEmpty() ? Data->CharacterName.ToString() : TEXT("<unnamed>");
         const FAppearanceParams &Appearance = Data->Appearance;
         return FString::Printf(
-            TEXT("Name=%s | ShirtMaterial=%s | PantsMaterial=%s | ShoesMaterial=%s | FaceMaterial=%s | HatMesh=%s | LeftHand=%s | RightHand=%s | ShirtColor=%s | PantsColor=%s | SkinColor=%s | FaceColor=%s | ShoesColor=%s | HatStyle=%s | AccessoryStyle=%s | FaceStyle=%s | Caps=[%s]"),
+            TEXT("Name=%s | ShirtMaterial=%s | PantsMaterial=%s | ShoesMaterial=%s | FaceMaterial=%s | HatMesh=%s | LeftHand=%s | RightHand=%s | ShirtColor=%s | PantsColor=%s | SkinColor=%s | FaceColor=%s | ShoesColor=%s | AccessoryStyle=%s | FaceStyle=%s | Caps=[%s]"),
             *CharacterName,
             Appearance.ShirtMaterial ? *Appearance.ShirtMaterial->GetName() : TEXT("<null>"),
             Appearance.PantsMaterial ? *Appearance.PantsMaterial->GetName() : TEXT("<null>"),
@@ -71,7 +71,6 @@ namespace
             *Appearance.SkinColor.ToString(),
             *Appearance.FaceColor.ToString(),
             *Appearance.ShoesColor.ToString(),
-            *Appearance.HatStyle.ToString(),
             *Appearance.AccessoryStyle.ToString(),
             *Appearance.FaceStyle.ToString(),
             *DescribeCapabilities(Data->Capabilities));
@@ -233,6 +232,11 @@ void AOpenCityCharacter::ApplyAppearanceData()
     ApplySlotColor(CharacterMeshSlot::Shoes, Appearance.ShoesColor, TEXT("ShoesTint"));
 
     ApplyAttachmentMesh(HatMeshComponent, Appearance.HatMesh, Appearance.HatSocket);
+    // The HatSocket bone has a 90° roll baked into its bind pose. Counteract it so
+    // every hat mesh is oriented upright regardless of which mesh is used.
+    if (Appearance.HatMesh && HatMeshComponent)
+        HatMeshComponent->SetRelativeRotation(FRotator(0.f, 0.f, -90.f));
+
     ApplyAttachmentMesh(LeftHandAccessoryMeshComponent,
                         Appearance.LeftHandAccessoryMesh,
                         Appearance.LeftHandAccessorySocket);
@@ -566,29 +570,49 @@ void AOpenCityCharacter::HandleLook(const FInputActionValue &Value)
 
 void AOpenCityCharacter::EnsureDefaultSwitchRoster()
 {
+    // Always (re)load asset pointers that may have been GC'd between editor startup and PIE.
+    static const TCHAR* FireHelmetPath = TEXT("/Game/Props/Characters/Hats/SM_Hat_FireHelmet.SM_Hat_FireHelmet");
+    UStaticMesh* FireHelmet = Cast<UStaticMesh>(StaticLoadObject(
+        UStaticMesh::StaticClass(), nullptr, FireHelmetPath, nullptr, LOAD_None));
+    UE_LOG(LogOpenCityCharacterAppearance, Warning,
+           TEXT("EnsureDefaultSwitchRoster: FireHelmet load = %s"),
+           FireHelmet ? *FireHelmet->GetName() : TEXT("<null - asset not found>"));
+
     if (SwitchableCharacters.Num() == 0)
     {
         SwitchableCharacters.Add(MakeRoleData(this,
                                               TEXT("Officer"),
                                               {TAG_Capability_CanArrest.GetTag(), TAG_Capability_HasBadge.GetTag()},
-                                              TEXT("Cap"),
+                                              nullptr,
                                               TEXT("Badge")));
         SwitchableCharacters.Add(MakeRoleData(this,
                                               TEXT("Firefighter"),
                                               {TAG_Capability_CanFightFire.GetTag(), TAG_Capability_CanRescue.GetTag()},
-                                              TEXT("Helmet"),
+                                              FireHelmet,
                                               TEXT("Hose")));
         SwitchableCharacters.Add(MakeRoleData(this,
                                               TEXT("EMT"),
                                               {TAG_Capability_CanHeal.GetTag(), TAG_Capability_CanRescue.GetTag()},
-                                              TEXT("None"),
+                                              nullptr,
                                               TEXT("None")));
 
-                            UE_LOG(LogOpenCityCharacterAppearance,
-                                   Warning,
-                                   TEXT("EnsureDefaultSwitchRoster built %d default roles on %s"),
-                                   SwitchableCharacters.Num(),
-                                   *GetName());
+        UE_LOG(LogOpenCityCharacterAppearance,
+               Warning,
+               TEXT("EnsureDefaultSwitchRoster built %d default roles on %s"),
+               SwitchableCharacters.Num(),
+               *GetName());
+    }
+    else
+    {
+        // Roster already exists — patch the FireHelmet pointer in case it was GC'd.
+        for (UCharacterDataAsset* Data : SwitchableCharacters)
+        {
+            if (Data && Data->CharacterName.ToString() == TEXT("Firefighter"))
+            {
+                Data->Appearance.HatMesh = FireHelmet;
+                break;
+            }
+        }
     }
 
     if (SelectedSwitchIndex < 0 || SelectedSwitchIndex >= SwitchableCharacters.Num())

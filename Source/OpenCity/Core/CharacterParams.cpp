@@ -31,11 +31,10 @@ bool FAppearanceParams::AreValid() const
     // The default field values ("None", "Default") always satisfy this.
     static const FName NoneName(TEXT("None"));
     static const FName DefaultName(TEXT("Default"));
-    const bool HatOk = HatStyle == NoneName || !HatStyle.IsNone();
     const bool AccessoryOk = AccessoryStyle == NoneName || !AccessoryStyle.IsNone();
     const bool FaceOk = FaceStyle == DefaultName || !FaceStyle.IsNone();
     const bool SocketOk = !HatSocket.IsNone() && !LeftHandAccessorySocket.IsNone() && !RightHandAccessorySocket.IsNone();
-    return HatOk && AccessoryOk && FaceOk && SocketOk;
+    return AccessoryOk && FaceOk && SocketOk;
 }
 
 bool FCapabilitySet::AreValid() const

@@ -322,6 +322,8 @@ bool FCharacterAssetContract::RunTest(const FString &)
     const FReferenceSkeleton &ReferenceSkeleton = Skeleton->GetReferenceSkeleton();
     TestTrue(TEXT("Skeleton contains head attachment anchor"),
              ReferenceSkeleton.FindBoneIndex(TEXT("head")) != INDEX_NONE);
+    TestTrue(TEXT("Skeleton contains HatSocket bone for hat attachment"),
+             ReferenceSkeleton.FindBoneIndex(TEXT("HatSocket")) != INDEX_NONE);
     TestTrue(TEXT("Skeleton contains left hand attachment anchor"),
              ReferenceSkeleton.FindBoneIndex(TEXT("hand_l")) != INDEX_NONE);
     TestTrue(TEXT("Skeleton contains right hand attachment anchor"),
@@ -428,14 +430,14 @@ bool FAppearanceParamsDefaultValid::RunTest(const FString &)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAppearanceParamsNamedHatValid, "OpenCity.Core.AppearanceParams.NamedHatIsValid",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAppearanceParamsNullHatMeshValid, "OpenCity.Core.AppearanceParams.NullHatMeshIsValid",
                                  EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
-bool FAppearanceParamsNamedHatValid::RunTest(const FString &)
+bool FAppearanceParamsNullHatMeshValid::RunTest(const FString &)
 {
     FAppearanceParams A;
-    A.HatStyle = TEXT("Helmet");
-    TestTrue(TEXT("Named hat style is valid"), A.AreValid());
+    // No hat mesh set — valid state for roles that wear nothing on their head.
+    TestTrue(TEXT("Null HatMesh is valid"), A.AreValid());
     return true;
 }
 
