@@ -27,7 +27,7 @@ class OPENCITY_API AOpenCityCharacter : public ACharacter, public IAbilitySystem
 public:
     AOpenCityCharacter();
 
-    USkeletalMeshComponent *GetCharacterMeshComponent() const { return CharacterMesh; }
+    USkeletalMeshComponent *GetCharacterMeshComponent() const { return GetMesh(); }
 
     // IAbilitySystemInterface — makes GAS internals (effects, cues) find our ASC.
     virtual UAbilitySystemComponent *GetAbilitySystemComponent() const override;
@@ -75,9 +75,6 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "OpenCity|Abilities")
     TObjectPtr<UAbilitySystemComponent> AbilitySystem;
-
-    UPROPERTY(VisibleAnywhere, Category = "OpenCity|Mesh")
-    TObjectPtr<USkeletalMeshComponent> CharacterMesh;
 
     UPROPERTY(VisibleAnywhere, Category = "OpenCity|Mesh")
     TObjectPtr<UStaticMeshComponent> HatMeshComponent;

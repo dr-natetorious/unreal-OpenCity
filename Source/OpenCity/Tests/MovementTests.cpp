@@ -6,6 +6,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Character/OpenCityCharacter.h"
 #include "Vehicle/CarPawn.h"
+#include "Character/CityCharacterAnimInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 // Tier 3 — Movement tests. Runs headlessly; no rendering required.
 // Auto-discovered by: Automation RunTests OpenCity
@@ -114,5 +116,67 @@ bool FCarMovesOnThrottle::RunTest(const FString&)
 
     Car->Test_TriggerExit();
     Car->Destroy();
+    return true;
+}
+
+// ── Character animation ───────────────────────────────────────────────────────
+// These tests require ABP_CityCharacter to have UCityCharacterAnimInstance as
+// its parent class (Class Settings → Parent Class in the editor).
+// Until that editor step is done, the Cast below returns null and the test fails
+// with a clear message — no silent skips.
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCharAnimSpeedZeroAtRest,
+    "OpenCity.Movement.Character.AnimSpeedZeroAtRest",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FCharAnimSpeedZeroAtRest::RunTest(const FString&)
+{
+    UWorld* W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W)) return false;
+
+    AOpenCityCharacter* Char = Cast<AOpenCityCharacter>(
+        UGameplayStatics::GetPlayerPawn(W, 0));
+    if (!TestNotNull(TEXT("Player is AOpenCityCharacter"), Char)) return false;
+
+    UCityCharacterAnimInstance* AI = Cast<UCityCharacterAnimInstance>(
+        Char->GetMesh()->GetAnimInstance());
+    if (!TestNotNull(
+            TEXT("AnimInstance is UCityCharacterAnimInstance "
+                 "(set ABP_CityCharacter parent class in editor)"), AI))
+        return false;
+
+    Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+    AI->UpdateAnimation(0.016f, false);
+
+    TestTrue(FString::Printf(TEXT("Speed is ~0 at rest (got %.2f)"), AI->Speed),
+             AI->Speed < 10.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCharAnimSpeedNonZeroWhileMoving,
+    "OpenCity.Movement.Character.AnimSpeedNonZeroWhileMoving",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FCharAnimSpeedNonZeroWhileMoving::RunTest(const FString&)
+{
+    UWorld* W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W)) return false;
+
+    AOpenCityCharacter* Char = Cast<AOpenCityCharacter>(
+        UGameplayStatics::GetPlayerPawn(W, 0));
+    if (!TestNotNull(TEXT("Player is AOpenCityCharacter"), Char)) return false;
+
+    UCityCharacterAnimInstance* AI = Cast<UCityCharacterAnimInstance>(
+        Char->GetMesh()->GetAnimInstance());
+    if (!TestNotNull(
+            TEXT("AnimInstance is UCityCharacterAnimInstance "
+                 "(set ABP_CityCharacter parent class in editor)"), AI))
+        return false;
+
+    Char->GetCharacterMovement()->Velocity = FVector(300.f, 0.f, 0.f);
+    AI->UpdateAnimation(0.016f, false);
+
+    TestTrue(FString::Printf(TEXT("Speed > 0 while moving (got %.2f, injected 300 cm/s)"), AI->Speed),
+             AI->Speed > 1.f);
     return true;
 }

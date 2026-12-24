@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Character/OpenCityCharacter.h"
+#include "Character/CityCharacterAnimInstance.h"
 #include "Character/PedestrianCharacter.h"
 #include "Character/CharacterDataAsset.h"
 #include "Core/CharacterParams.h"
@@ -919,5 +920,144 @@ bool FSpawnCharacterFirefighterRedShirtTint::RunTest(const FString &)
              ActualShirtTint.Equals(ExpectedShirtTint, Tolerance));
 
     Char->Destroy();
+    return true;
+}
+
+// ── Mesh / Animation ──────────────────────────────────────────────────────────
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnCharacterMeshIsInherited,
+                                 "OpenCity.Spawn.Character.MeshIsInherited",
+                                 EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnCharacterMeshIsInherited::RunTest(const FString &)
+{
+    UWorld *W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W))
+        return false;
+
+    FActorSpawnParameters P;
+    P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AOpenCityCharacter *Char = W->SpawnActor<AOpenCityCharacter>(
+        AOpenCityCharacter::StaticClass(), FVector(0.f, 20000.f, 500.f), FRotator::ZeroRotator, P);
+    if (!TestNotNull(TEXT("Character spawned"), Char))
+        return false;
+
+    // GetCharacterMeshComponent() must return the same component as ACharacter::GetMesh().
+    // If it ever returns something else, TryGetPawnOwner() in the ABP will fail at runtime.
+    TestEqual(TEXT("GetCharacterMeshComponent() is ACharacter::GetMesh()"),
+              Char->GetCharacterMeshComponent(), Char->GetMesh());
+
+    Char->Destroy();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnCharacterMeshOffset,
+                                 "OpenCity.Spawn.Character.MeshHasCorrectOffset",
+                                 EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnCharacterMeshOffset::RunTest(const FString &)
+{
+    UWorld *W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W))
+        return false;
+
+    FActorSpawnParameters P;
+    P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AOpenCityCharacter *Char = W->SpawnActor<AOpenCityCharacter>(
+        AOpenCityCharacter::StaticClass(), FVector(0.f, 21000.f, 500.f), FRotator::ZeroRotator, P);
+    if (!TestNotNull(TEXT("Character spawned"), Char))
+        return false;
+
+    const FVector Loc = Char->GetMesh()->GetRelativeLocation();
+    const FRotator Rot = Char->GetMesh()->GetRelativeRotation();
+
+    TestTrue(TEXT("Mesh relative Z offset is -90 cm (aligns capsule base to feet)"),
+             FMath::IsNearlyEqual(Loc.Z, -90.f));
+    TestTrue(TEXT("Mesh Yaw offset is -90 deg (faces forward with capsule)"),
+             FMath::IsNearlyEqual(Rot.Yaw, -90.f));
+
+    Char->Destroy();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnCharacterMeshNoCollision,
+                                 "OpenCity.Spawn.Character.MeshHasNoCollision",
+                                 EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnCharacterMeshNoCollision::RunTest(const FString &)
+{
+    UWorld *W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W))
+        return false;
+
+    FActorSpawnParameters P;
+    P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AOpenCityCharacter *Char = W->SpawnActor<AOpenCityCharacter>(
+        AOpenCityCharacter::StaticClass(), FVector(0.f, 22000.f, 500.f), FRotator::ZeroRotator, P);
+    if (!TestNotNull(TEXT("Character spawned"), Char))
+        return false;
+
+    TestTrue(TEXT("GetMesh() collision is disabled (capsule owns physics)"),
+             Char->GetMesh()->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+
+    Char->Destroy();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnCharacterAnimBlueprintAssigned,
+                                 "OpenCity.Spawn.Character.AnimBlueprintAssigned",
+                                 EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnCharacterAnimBlueprintAssigned::RunTest(const FString &)
+{
+    UWorld *W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W))
+        return false;
+
+    FActorSpawnParameters P;
+    P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AOpenCityCharacter *Char = W->SpawnActor<AOpenCityCharacter>(
+        AOpenCityCharacter::StaticClass(), FVector(0.f, 23000.f, 500.f), FRotator::ZeroRotator, P);
+    if (!TestNotNull(TEXT("Character spawned"), Char))
+        return false;
+
+    // ABP_CityCharacter_C must be assigned on GetMesh(). If null, the constructor's
+    // LoadClass silently no-oped — the ABP has not been compiled yet.
+    UClass *AnimClass = Char->GetMesh()->GetAnimClass();
+    if (!TestNotNull(TEXT("AnimClass assigned on GetMesh() (ABP_CityCharacter compiled and wired)"), AnimClass))
+    {
+        Char->Destroy();
+        return false;
+    }
+
+    TestTrue(TEXT("AnimClass is a subclass of UAnimInstance"),
+             AnimClass->IsChildOf(UAnimInstance::StaticClass()));
+
+    Char->Destroy();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnCharacterAnimInstanceRunning,
+                                 "OpenCity.Spawn.Character.AnimInstanceRunning",
+                                 EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FSpawnCharacterAnimInstanceRunning::RunTest(const FString &)
+{
+    UWorld *W = GetTestWorld();
+    if (!TestNotNull(TEXT("Game world exists"), W))
+        return false;
+
+    AOpenCityCharacter *Char = Cast<AOpenCityCharacter>(
+        UGameplayStatics::GetPlayerPawn(W, 0));
+    if (!TestNotNull(TEXT("Player pawn is AOpenCityCharacter"), Char))
+        return false;
+
+    // This cast only succeeds once ABP_CityCharacter's parent class is set to
+    // UCityCharacterAnimInstance in the editor (Class Settings → Parent Class).
+    UCityCharacterAnimInstance *AI = Cast<UCityCharacterAnimInstance>(
+        Char->GetMesh()->GetAnimInstance());
+    TestNotNull(
+        TEXT("AnimInstance is UCityCharacterAnimInstance — ABP parent class set correctly"),
+        AI);
     return true;
 }

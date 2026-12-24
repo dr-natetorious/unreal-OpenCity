@@ -1,83 +1,122 @@
 # AGENT.md
 
-OpenCity character production guide for agent-driven edits.
+OpenCity operating guide for agent-driven edits.
 
-## Mission
-Build scalable, data-driven character content for 150+ playable/NPC variants with a shared animation pipeline.
+## 1) Quick Start (read this first)
 
-## Character Standard
-- One shared humanoid skeleton for all standard Lego characters.
-- Required bone set (17):
-  - root
-  - pelvis, spine, head
-  - upperarm_l, forearm_l, hand_l
-  - upperarm_r, forearm_r, hand_r
-  - prop_r
-  - thigh_l, calf_l, foot_l
-  - thigh_r, calf_r, foot_r
-- Character root armature at world origin unless explicitly requested otherwise.
+- Engine is source-built and shared: `/apps/git/UnrealEngine`
+- Project is: `/apps/git/unreal-OpenCity`
+- Build target is `OpenCityEditor` against existing engine binaries
+- Never rebuild or clean the shared engine repo unless explicitly requested
 
-## Binding Standard
-- Do not use mesh-to-bone parenting as the final rig method.
-- Final mesh binding must be:
-  - Armature modifier on each mesh part
-  - Vertex group assignment to target bone (rigid 1.0 weights for Lego parts)
-- Preserve world transforms when converting older files.
+Primary commands:
 
-## Animation Standard
-- Maintain a shared core action set for all compatible characters.
-- Transition rule for current prototype files:
-  - Firefighter locomotion uses AN_FF_Walk_Basic
-  - Police locomotion uses AN_PO_Walk_Basic
-- Target rule for 150+ character pipeline:
-  - Introduce AN_Base_Walk_Basic and migrate both roles to the base locomotion action.
-- Division-specific actions are additive to shared set:
-  - Firefighter: AN_FF_Chop_Door
-  - Police: AN_PO_Arrest
-  - EMT: AN_EMT_Revive (planned)
+```bash
+# Build project target
+/apps/git/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh \
+  OpenCityEditor Linux Development \
+  /apps/git/unreal-OpenCity/OpenCity.uproject -waitmutex
 
-## GAS/Gameplay Standard
-- Character differentiation is data-driven:
-  - Visual style (materials/parts)
-  - GAS tags
-  - Ability set assignment
-- Do not create a custom rig or class for every character variant.
-- Prefer one base character implementation plus division/ability data assets.
+# Run tests
+bash Tools/run_tests.sh
 
-## Naming and Export
-- Character FBX output folder: Content/Props/
-- Current prototype exports:
-  - CHR_Firefighter_Lego.fbx
-  - CHR_Police_Lego.fbx
-- Shared base character export:
-  - Content/Props/Characters/SK_CityCharacter.fbx
-- Export settings:
-  - axis_forward=-Y
-  - axis_up=Z
-  - apply_unit_scale=True
-  - add_leaf_bones=False
-  - bake_anim=True
-  - use_armature_deform_only=False for shared character exports so helper bones are preserved
+# Open editor (interactive)
+/apps/git/UnrealEngine/Engine/Binaries/Linux/UnrealEditor \
+  /apps/git/unreal-OpenCity/OpenCity.uproject &
+```
 
-## Contract Gates
-- BaseCharacter source validation is a hard gate.
-- BaseCharacter FBX export validation is a hard gate.
-- Unreal import validation is a hard gate.
-- If helper bones, required material slots, or required imported assets are missing, stop immediately.
+## 2) Hard Guardrails
 
-## Agent Workflow
-1. Validate armature bone names and action list.
-2. Validate mesh binding method (modifiers + vertex groups).
-3. Fix broken actions or assign default walk action for preview.
-4. Keep police at (0,0,0) when user requests save-ready state.
-5. Run character validator tooling before export.
-6. Re-export FBX only after validation passes.
+- Never use `-clean` on `OpenCityEditor` unless the user explicitly requests and confirms risk.
+- Never run destructive operations in `/apps/git/UnrealEngine` as part of normal project work.
+- Build and clean-build actions must be project-scoped to OpenCity outputs.
+- Treat test skips as failures-to-run, not as passing state.
 
-## Logging Policy
-- Write any agent-created diagnostic logs, command captures, or temporary investigation output inside this repo.
-- Default location for future logs: `Saved/Logs/agent/` unless the user asks for a different in-repo path.
-- Avoid writing ad hoc logs to home-directory, editor-session, or other external filesystem locations when a project-local path is available.
+Project-only clean-build:
 
-## Out of Scope
+```bash
+rm -f /apps/git/unreal-OpenCity/Binaries/Linux/libUnrealEditor-OpenCity*.so
+rm -rf /apps/git/unreal-OpenCity/Intermediate/Build/Linux/UnrealEditor/OpenCity/
+```
+
+## 3) Progressive Discovery Workflow
+
+When handling a task, discover in this order:
+
+1. Intent and scope: what system is changing (`Core`, actor layer, assets, tests).
+2. Safety and constraints: can this be done without touching shared engine outputs.
+3. Source of truth: relevant C++ classes, tests, and content assets.
+4. Build and validate: compile target, then run tests and verify execution actually happened.
+5. Editor-only steps: only if runtime/content wiring requires it.
+
+## 4) Architecture Rules
+
+### Core layer (`Source/OpenCity/Core/`)
+
+- No `UObject`, `AActor`, `UActorComponent` base classes.
+- `USTRUCT` is allowed.
+- Keep logic deterministic and testable.
+- No `GEngine`, `GWorld`, or `UGameplayStatics`.
+
+### Actor layer (`Character/`, `Vehicle/`, `City/`, `GameMode/`)
+
+- Thin wrappers over Core logic.
+- Do not duplicate logic that can live in Core.
+- Use `TObjectPtr<T>` for UPROPERTY UObject members.
+- Default `bCanEverTick = false` unless tick is required.
+- Use Enhanced Input and `NotifyControllerChanged()` for input context setup.
+
+## 5) Testing Policy
+
+No feature is complete without corresponding tests.
+
+Tiers:
+
+- Tier 1: `Tests/CoreMathTests.cpp`
+- Tier 2: `Tests/SpawnTests.cpp`
+- Tier 3: `Tests/MovementTests.cpp`
+- Tier 4: `Tests/TESTPLAN.md` (manual)
+
+Failure protocol: fix Tier N before Tier N+1.
+
+Execution guard:
+
+- `bash Tools/run_tests.sh` can skip if build output is missing.
+- Confirm runner banner includes: `[run_tests] Running all OpenCity tests...`
+
+## 6) Character Pipeline Standards
+
+### Skeleton and binding
+
+- One shared humanoid skeleton for standard Lego characters.
+- Required bones (17): root, pelvis, spine, head, upperarm_l, forearm_l, hand_l, upperarm_r, forearm_r, hand_r, prop_r, thigh_l, calf_l, foot_l, thigh_r, calf_r, foot_r.
+- Final binding uses armature modifiers plus rigid vertex groups (no final mesh-to-bone parenting).
+
+### Animation set
+
+- Shared core action set across compatible characters.
+- Current locomotion: firefighter `AN_FF_Walk_Basic`, police `AN_PO_Walk_Basic`.
+- Target: migrate to shared `AN_Base_Walk_Basic`.
+- Role-specific additive actions remain allowed.
+
+### Data-driven gameplay
+
+- Differentiate characters by visuals, tags, and ability sets.
+- Avoid per-character custom rigs/classes when data assets can express variation.
+
+## 7) Scale and Constants
+
+- 1 meter = 100 UE units.
+- Keep gameplay constants in named params structs or `constexpr` values.
+- Do not inline magic numbers in core logic.
+
+## 8) Logging and Output Hygiene
+
+- Keep agent-generated diagnostics inside the repo.
+- Default location: `Saved/Logs/agent/`.
+- Avoid writing ad hoc logs outside repository paths when an in-repo path exists.
+
+## 9) Out of Scope
+
 - Do not introduce new skeleton families without explicit approval.
-- Do not hand-author one-off pipelines that cannot scale to 150 characters.
+- Do not create non-scalable one-off pipelines for character variants.

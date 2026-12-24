@@ -2,6 +2,7 @@
 #include "City/BuildingActor.h"
 #include "Character/PedestrianCharacter.h"
 #include "Core/BuildingPlacer.h"
+#include "Core/CharacterVariant.h"
 #include "Core/PedestrianParams.h"
 
 ACityBlockActor::ACityBlockActor()
@@ -86,6 +87,10 @@ void ACityBlockActor::SpawnPedestrians()
             const FVector A(Route.Start.X, Route.Start.Y, P->GetActorLocation().Z);
             const FVector B(Route.End.X,   Route.End.Y,   P->GetActorLocation().Z);
             P->InitPatrol(A, B, PedestrianParams.WalkSpeedCmS);
+
+            const uint32 VariantSeed = FBuildingPlacer::MixSeed(CellX, CellY, static_cast<uint32>(SpawnedPedestrians.Num()));
+            P->ApplyVariant(FCharacterVariantLibrary::FromSeed(VariantSeed));
+
             SpawnedPedestrians.Add(P);
         }
     }

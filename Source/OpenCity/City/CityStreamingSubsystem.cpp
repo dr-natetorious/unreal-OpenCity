@@ -1,6 +1,7 @@
 #include "City/CityStreamingSubsystem.h"
 #include "City/CityBlockActor.h"
 #include "Core/BuildingPlacer.h"
+#include "Core/CityZone.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -106,9 +107,10 @@ void UCityStreamingSubsystem::SpawnCell(int32 CX, int32 CY)
         ACityBlockActor::StaticClass(), CellTransform);
     if (Block)
     {
-        Block->CellX = CX;
-        Block->CellY = CY;
-        Block->Seed  = static_cast<int32>(FBuildingPlacer::MixSeed(CX, CY, WorldSeed));
+        Block->CellX          = CX;
+        Block->CellY          = CY;
+        Block->Seed           = static_cast<int32>(FBuildingPlacer::MixSeed(CX, CY, WorldSeed));
+        Block->BuildingParams = FCityZoneMap::GetBuildingParams(FCityZoneMap::GetZoneType(CX, CY));
         Block->FinishSpawning(CellTransform);
         LoadedBlocks.Add(Key, Block);
     }

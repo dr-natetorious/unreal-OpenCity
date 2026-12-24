@@ -99,24 +99,22 @@ AOpenCityCharacter::AOpenCityCharacter()
     GetCharacterMovement()->AirControl = 0.35f;
 
     // ── Skeletal mesh ────────────────────────────────────────────────────────
-    // CharacterMesh replaces the old 4-component static mesh setup.
-    // The actual mesh asset is assigned via CharacterData->Appearance or the editor.
-    CharacterMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("CharacterMesh"));
-    CharacterMesh->SetupAttachment(GetCapsuleComponent());
-    CharacterMesh->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
-    CharacterMesh->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
-    CharacterMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    // Use ACharacter::GetMesh() — the engine-registered skeletal mesh component.
+    // This ensures TryGetPawnOwner() in ABP_CityCharacter resolves correctly at runtime.
+    GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+    GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+    GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     HatMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HatMesh"));
-    HatMeshComponent->SetupAttachment(CharacterMesh);
+    HatMeshComponent->SetupAttachment(GetMesh());
     HatMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     LeftHandAccessoryMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftHandAccessoryMesh"));
-    LeftHandAccessoryMeshComponent->SetupAttachment(CharacterMesh);
+    LeftHandAccessoryMeshComponent->SetupAttachment(GetMesh());
     LeftHandAccessoryMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     RightHandAccessoryMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightHandAccessoryMesh"));
-    RightHandAccessoryMeshComponent->SetupAttachment(CharacterMesh);
+    RightHandAccessoryMeshComponent->SetupAttachment(GetMesh());
     RightHandAccessoryMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     // Try to load the shared character mesh at construction time.
@@ -125,7 +123,15 @@ AOpenCityCharacter::AOpenCityCharacter()
     if (USkeletalMesh *DefaultMesh = LoadObject<USkeletalMesh>(
             nullptr, TEXT("/Game/Props/Characters/SK_CityCharacter.SK_CityCharacter")))
     {
-        CharacterMesh->SetSkeletalMesh(DefaultMesh);
+        GetMesh()->SetSkeletalMesh(DefaultMesh);
+    }
+
+    // Assign locomotion ABP. The generated class (_C) is created when the editor
+    // first compiles ABP_CityCharacter; silently no-ops in headless/test runs.
+    if (UClass *AnimClass = LoadClass<UAnimInstance>(
+            nullptr, TEXT("/Game/Animations/Character/ABP_CityCharacter.ABP_CityCharacter_C")))
+    {
+        GetMesh()->SetAnimInstanceClass(AnimClass);
     }
 
     // ── Camera ──────────────────────────────────────────────────────────────
@@ -217,7 +223,7 @@ void AOpenCityCharacter::ApplyAppearanceData()
            TEXT("ApplyAppearanceData on %s | ResolvedShirtColor=%s | Mesh=%s"),
            *GetName(),
            *ShirtColor.ToString(),
-           CharacterMesh && CharacterMesh->GetSkeletalMeshAsset() ? *CharacterMesh->GetSkeletalMeshAsset()->GetName() : TEXT("<null>"));
+           GetMesh() && GetMesh()->GetSkeletalMeshAsset() ? *GetMesh()->GetSkeletalMeshAsset()->GetName() : TEXT("<null>"));
 
     ApplySlotMaterial(CharacterMeshSlot::Skin, Appearance.SkinMaterial);
     ApplySlotMaterial(CharacterMeshSlot::Face, Appearance.FaceMaterial);
@@ -275,7 +281,7 @@ void AOpenCityCharacter::ApplyCapabilityTagsToASC()
 
 void AOpenCityCharacter::ApplySlotMaterial(const FName &SlotName, UMaterialInterface *Material)
 {
-    if (!CharacterMesh)
+    if (!GetMesh())
         return;
 
     if (!Material)
@@ -288,7 +294,7 @@ void AOpenCityCharacter::ApplySlotMaterial(const FName &SlotName, UMaterialInter
         return;
     }
 
-    const int32 SlotIndex = CharacterMesh->GetMaterialIndex(SlotName);
+    const int32 SlotIndex = GetMesh()->GetMaterialIndex(SlotName);
     if (SlotIndex == INDEX_NONE)
     {
         UE_LOG(LogOpenCityCharacterAppearance,
@@ -296,12 +302,12 @@ void AOpenCityCharacter::ApplySlotMaterial(const FName &SlotName, UMaterialInter
                TEXT("ApplySlotMaterial on %s | Slot=%s not found on mesh %s | Material=%s"),
                *GetName(),
                *SlotName.ToString(),
-               CharacterMesh->GetSkeletalMeshAsset() ? *CharacterMesh->GetSkeletalMeshAsset()->GetName() : TEXT("<null mesh>"),
+               GetMesh()->GetSkeletalMeshAsset() ? *GetMesh()->GetSkeletalMeshAsset()->GetName() : TEXT("<null mesh>"),
                *Material->GetName());
         return;
     }
 
-    CharacterMesh->SetMaterial(SlotIndex, Material);
+    GetMesh()->SetMaterial(SlotIndex, Material);
 
     UE_LOG(LogOpenCityCharacterAppearance,
            Warning,
@@ -316,10 +322,10 @@ void AOpenCityCharacter::ApplySlotColor(const FName &SlotName,
                                         const FLinearColor &Color,
                                         const FName &PrimaryParameterName)
 {
-    if (!CharacterMesh)
+    if (!GetMesh())
         return;
 
-    const int32 SlotIndex = CharacterMesh->GetMaterialIndex(SlotName);
+    const int32 SlotIndex = GetMesh()->GetMaterialIndex(SlotName);
     if (SlotIndex == INDEX_NONE)
     {
         UE_LOG(LogOpenCityCharacterAppearance,
@@ -327,14 +333,14 @@ void AOpenCityCharacter::ApplySlotColor(const FName &SlotName,
                TEXT("ApplySlotColor on %s | Slot=%s not found on mesh %s | Color=%s | Param=%s"),
                *GetName(),
                *SlotName.ToString(),
-               CharacterMesh->GetSkeletalMeshAsset() ? *CharacterMesh->GetSkeletalMeshAsset()->GetName() : TEXT("<null mesh>"),
+               GetMesh()->GetSkeletalMeshAsset() ? *GetMesh()->GetSkeletalMeshAsset()->GetName() : TEXT("<null mesh>"),
                *Color.ToString(),
                *PrimaryParameterName.ToString());
         return;
     }
 
     // Dynamic material creation is a no-op under NullRHI in headless automation.
-    if (UMaterialInstanceDynamic *Mat = CharacterMesh->CreateDynamicMaterialInstance(SlotIndex))
+    if (UMaterialInstanceDynamic *Mat = GetMesh()->CreateDynamicMaterialInstance(SlotIndex))
     {
         Mat->SetVectorParameterValue(PrimaryParameterName, Color);
         Mat->SetVectorParameterValue(TEXT("TintColor"), Color);
@@ -367,7 +373,7 @@ void AOpenCityCharacter::ApplyAttachmentMesh(UStaticMeshComponent *Component,
                                              UStaticMesh *Mesh,
                                              const FName &SocketName)
 {
-    if (!Component || !CharacterMesh)
+    if (!Component || !GetMesh())
         return;
 
     Component->SetStaticMesh(Mesh);
@@ -382,7 +388,7 @@ void AOpenCityCharacter::ApplyAttachmentMesh(UStaticMeshComponent *Component,
         return;
     }
 
-    Component->AttachToComponent(CharacterMesh,
+    Component->AttachToComponent(GetMesh(),
                                  FAttachmentTransformRules::SnapToTargetNotIncludingScale,
                                  SocketName);
 
